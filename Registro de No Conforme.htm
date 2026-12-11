@@ -80,6 +80,7 @@
     }
     #tablaHistorial .etiq-btn:hover { background: #45505c; }
     #etiquetaImprimir { display: none; }
+    #cartaImprimir { display: none; }
     @media print {
       @page { size: 4in 2in; margin: 0; }
       html, body { background: #fff; margin: 0; width: 4in; height: 2in; }
@@ -140,6 +141,65 @@
       text-align: center;
     }
     .pin-error { color: #b00020; margin-top: 8px; min-height: 1.2em; }
+  </style>
+  <style id="estilosCarta">
+    .carta-hoja {
+      font-family: Arial, sans-serif;
+      color: #111;
+      background: #fff;
+    }
+    .carta-titulo {
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 0.08em;
+      margin: 0;
+      padding-bottom: 4px;
+      border-bottom: 2px solid #111;
+    }
+    .carta-id {
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+      margin: 8px 0 12px;
+    }
+    .carta-seccion {
+      margin: 12px 0 0;
+      padding: 4px 8px;
+      border: 1px solid #111;
+      border-bottom: none;
+      font-size: 11px;
+      font-weight: bold;
+      letter-spacing: 0.04em;
+    }
+    .carta-campos {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid #111;
+      border-left: 1px solid #111;
+      margin-bottom: 2px;
+    }
+    .carta-campo {
+      border-right: 1px solid #111;
+      border-bottom: 1px solid #111;
+      padding: 4px 8px 6px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .carta-campo.ancho { grid-column: 1 / -1; }
+    .carta-etiq {
+      display: block;
+      font-size: 10px;
+      font-weight: bold;
+    }
+    .carta-valor {
+      display: block;
+      margin-top: 1px;
+      font-size: 13px;
+      line-height: 1.25;
+      min-height: 1.25em;
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
 <body>
@@ -371,6 +431,14 @@
         <tr><th>Origen</th><td id="etiqOrigen"></td></tr>
         <tr><th>Autoriza</th><td id="etiqAutoriza"></td></tr>
       </table>
+    </div>
+  </div>
+
+  <div id="cartaImprimir">
+    <div class="carta-hoja">
+      <div class="carta-titulo">REGISTRO DE NO CONFORME</div>
+      <div class="carta-id" id="cartaId">ID —</div>
+      <div id="cartaCuerpo"></div>
     </div>
   </div>
 
@@ -956,19 +1024,140 @@
       };
     }
 
-    function datosEtiquetaDesdeHistorial(fila) {
-      return {
-        id: fila["ID"],
-        fecha: fila["Fecha"],
-        orden: fila["Orden"],
-        sku: fila["SKU"],
-        producto: fila["Producto"],
-        cliente: fila["Cliente"],
-        defecto: fila["Defecto"],
-        cantidad: unirCantidad(fila["Cantidad KG"], fila["UM"], fila["Cantidad Pzas/ML"], fila["Unidad"]),
-        origen: unirOrigen(fila["Proceso que origina"], fila["Máquina que origina"]),
-        autoriza: fila["Se autoriza"]
-      };
+    const CARTA_SECCIONES = [
+      {
+        titulo: "Identificación",
+        campos: [
+          { etiqueta: "ID", columna: "ID" },
+          { etiqueta: "Fecha", columna: "Fecha" },
+          { etiqueta: "Mes", columna: "Mes" },
+          { etiqueta: "Orden", columna: "Orden" },
+          { etiqueta: "Fecha captura", columna: "Fecha captura", ancho: true }
+        ]
+      },
+      {
+        titulo: "Producto",
+        campos: [
+          { etiqueta: "Cliente", columna: "Cliente", ancho: true },
+          { etiqueta: "SKU", columna: "SKU" },
+          { etiqueta: "ID Producto", columna: "ID Producto" },
+          { etiqueta: "Producto", columna: "Producto", ancho: true }
+        ]
+      },
+      {
+        titulo: "Cantidad",
+        campos: [
+          { etiqueta: "Cantidad KG", columna: "Cantidad KG" },
+          { etiqueta: "Unidad de Medida", columna: "UM" },
+          { etiqueta: "Cantidad de Pzas o ML", columna: "Cantidad Pzas/ML" },
+          { etiqueta: "Unidad", columna: "Unidad" }
+        ]
+      },
+      {
+        titulo: "Detección",
+        campos: [
+          { etiqueta: "Proceso que detecta", columna: "Proceso que detecta" },
+          { etiqueta: "Máquina que detecta", columna: "Máquina que detecta" },
+          { etiqueta: "Operador que detecta", columna: "Operador que detecta", ancho: true }
+        ]
+      },
+      {
+        titulo: "Origen",
+        campos: [
+          { etiqueta: "Proceso que origina", columna: "Proceso que origina" },
+          { etiqueta: "Máquina que origina", columna: "Máquina que origina" },
+          { etiqueta: "Operador que origina", columna: "Operador que origina" },
+          { etiqueta: "Supervisor que origina", columna: "Supervisor que origina" }
+        ]
+      },
+      {
+        titulo: "Disposición",
+        campos: [
+          { etiqueta: "Defecto", columna: "Defecto", ancho: true },
+          { etiqueta: "Reporta", columna: "Reporta" },
+          { etiqueta: "Autorizo", columna: "Autorizo" },
+          { etiqueta: "Autoriza", columna: "Se autoriza" },
+          { etiqueta: "Se sanea", columna: "Se sanea" },
+          { etiqueta: "Material recuperado/liberado", columna: "Material recuperado" },
+          { etiqueta: "Material rechazado/destrucción", columna: "Material rechazado" }
+        ]
+      }
+    ];
+
+    function llenarCarta(fila) {
+      document.getElementById("cartaId").textContent = "ID " + textoEtiqueta(fila["ID"]);
+      const cuerpo = document.getElementById("cartaCuerpo");
+      cuerpo.replaceChildren();
+      CARTA_SECCIONES.forEach(function (seccion) {
+        const titulo = document.createElement("div");
+        titulo.className = "carta-seccion";
+        titulo.textContent = seccion.titulo;
+        const campos = document.createElement("div");
+        campos.className = "carta-campos";
+        seccion.campos.forEach(function (campo) {
+          const celda = document.createElement("div");
+          celda.className = "carta-campo" + (campo.ancho ? " ancho" : "");
+          const etiq = document.createElement("span");
+          etiq.className = "carta-etiq";
+          etiq.textContent = campo.etiqueta;
+          const valor = document.createElement("span");
+          valor.className = "carta-valor";
+          valor.textContent = textoEtiqueta(fila[campo.columna]);
+          celda.appendChild(etiq);
+          celda.appendChild(valor);
+          campos.appendChild(celda);
+        });
+        cuerpo.appendChild(titulo);
+        cuerpo.appendChild(campos);
+      });
+    }
+
+    function htmlCarta(contenido) {
+      var pagina = "@page{size:8.5in 11in;margin:12mm 14mm;}html,body{margin:0;padding:0;background:#fff;color:#111;}";
+      var css = document.getElementById("estilosCarta").textContent;
+      return "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"UTF-8\"><title>Registro de No Conforme</title><style>"
+        + pagina + css + "</style></head><body>" + contenido + "</body></html>";
+    }
+
+    function imprimirCartaEnEstaPagina() {
+      var previo = document.getElementById("forzarHojaCarta");
+      if (previo && previo.parentNode) previo.parentNode.removeChild(previo);
+      var estilo = document.createElement("style");
+      estilo.id = "forzarHojaCarta";
+      estilo.textContent = "@media print{"
+        + "@page{size:8.5in 11in;margin:12mm 14mm;}"
+        + "html,body{width:auto!important;height:auto!important;margin:0!important;background:#fff!important;}"
+        + "#etiquetaImprimir{display:none!important;}"
+        + "#cartaImprimir{display:block!important;}"
+        + "body>h1,#fuentesStatus,#tabs,#registro,#historial,#pinAcceso{display:none!important;}"
+        + "}";
+      document.head.appendChild(estilo);
+      function limpiar() {
+        if (estilo.parentNode) estilo.parentNode.removeChild(estilo);
+        window.removeEventListener("afterprint", limpiar);
+      }
+      window.addEventListener("afterprint", limpiar);
+      window.print();
+    }
+
+    function imprimirCarta(fila) {
+      llenarCarta(fila);
+      var contenido = document.getElementById("cartaImprimir").innerHTML;
+      var ventana = window.open("", "_blank");
+      if (!ventana) {
+        imprimirCartaEnEstaPagina();
+        return;
+      }
+      ventana.document.open();
+      ventana.document.write(htmlCarta(contenido));
+      ventana.document.close();
+      ventana.focus();
+      function cerrar() {
+        ventana.removeEventListener("afterprint", cerrar);
+        ventana.close();
+      }
+      ventana.addEventListener("afterprint", cerrar);
+      ventana.setTimeout(function () { ventana.print(); }, 200);
     }
 
     function llenarEtiqueta(datos) {
@@ -1110,7 +1299,7 @@
         btn.className = "etiq-btn";
         btn.textContent = "Imprimir";
         btn.addEventListener("click", function () {
-          imprimirEtiqueta(datosEtiquetaDesdeHistorial(fila));
+          imprimirCarta(fila);
         });
         tdBtn.appendChild(btn);
         tr.appendChild(tdBtn);
