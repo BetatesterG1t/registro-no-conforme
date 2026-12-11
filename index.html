@@ -83,24 +83,10 @@
     #cartaImprimir { display: none; }
     @media print {
       @page { size: 4in 2in; margin: 0; }
-      @page carta {
-        size: letter portrait;
-        margin: 12mm 14mm;
-      }
       html, body { background: #fff; margin: 0; width: 4in; height: 2in; }
       body > h1,
       #fuentesStatus, #tabs, #registro, #historial, #pinAcceso { display: none !important; }
       #etiquetaImprimir { display: block !important; }
-      html.imprimir-carta,
-      body.imprimir-carta {
-        page: carta;
-        width: auto !important;
-        height: auto !important;
-        margin: 0 !important;
-        background: #fff !important;
-      }
-      html.imprimir-carta #etiquetaImprimir { display: none !important; }
-      html.imprimir-carta #cartaImprimir { display: block !important; }
     }
     .etiq-marco {
       width: 4in;
@@ -134,6 +120,29 @@
     }
     .etiq-tabla td { padding: 0; vertical-align: top; word-break: break-word; }
     .etiq-sku { font-size: 11px; font-weight: bold; letter-spacing: 0.03em; }
+    #pinAcceso {
+      display: none;
+      max-width: 420px;
+      margin: 40px auto;
+      padding: 24px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      background: #f9f9f9;
+    }
+    body.bloqueado #pinAcceso { display: block; }
+    body.bloqueado > h1,
+    body.bloqueado #fuentesStatus,
+    body.bloqueado #tabs,
+    body.bloqueado #registro,
+    body.bloqueado #historial { display: none; }
+    #pin {
+      font-size: 1.6em;
+      letter-spacing: 0.45em;
+      text-align: center;
+    }
+    .pin-error { color: #b00020; margin-top: 8px; min-height: 1.2em; }
+  </style>
+  <style id="estilosCarta">
     .carta-hoja {
       font-family: Arial, sans-serif;
       color: #111;
@@ -191,27 +200,6 @@
       min-height: 1.25em;
       overflow-wrap: anywhere;
     }
-    #pinAcceso {
-      display: none;
-      max-width: 420px;
-      margin: 40px auto;
-      padding: 24px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      background: #f9f9f9;
-    }
-    body.bloqueado #pinAcceso { display: block; }
-    body.bloqueado > h1,
-    body.bloqueado #fuentesStatus,
-    body.bloqueado #tabs,
-    body.bloqueado #registro,
-    body.bloqueado #historial { display: none; }
-    #pin {
-      font-size: 1.6em;
-      letter-spacing: 0.45em;
-      text-align: center;
-    }
-    .pin-error { color: #b00020; margin-top: 8px; min-height: 1.2em; }
   </style>
 </head>
 <body>
@@ -1124,17 +1112,52 @@
       });
     }
 
-    function imprimirCarta(fila) {
-      llenarCarta(fila);
-      document.documentElement.classList.add("imprimir-carta");
-      document.body.classList.add("imprimir-carta");
+    function htmlCarta(contenido) {
+      var pagina = "@page{size:8.5in 11in;margin:12mm 14mm;}html,body{margin:0;padding:0;background:#fff;color:#111;}";
+      var css = document.getElementById("estilosCarta").textContent;
+      return "<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"UTF-8\"><title>Registro de No Conforme</title><style>"
+        + pagina + css + "</style></head><body>" + contenido + "</body></html>";
+    }
+
+    function imprimirCartaEnEstaPagina() {
+      var previo = document.getElementById("forzarHojaCarta");
+      if (previo && previo.parentNode) previo.parentNode.removeChild(previo);
+      var estilo = document.createElement("style");
+      estilo.id = "forzarHojaCarta";
+      estilo.textContent = "@media print{"
+        + "@page{size:8.5in 11in;margin:12mm 14mm;}"
+        + "html,body{width:auto!important;height:auto!important;margin:0!important;background:#fff!important;}"
+        + "#etiquetaImprimir{display:none!important;}"
+        + "#cartaImprimir{display:block!important;}"
+        + "body>h1,#fuentesStatus,#tabs,#registro,#historial,#pinAcceso{display:none!important;}"
+        + "}";
+      document.head.appendChild(estilo);
       function limpiar() {
-        document.documentElement.classList.remove("imprimir-carta");
-        document.body.classList.remove("imprimir-carta");
+        if (estilo.parentNode) estilo.parentNode.removeChild(estilo);
         window.removeEventListener("afterprint", limpiar);
       }
       window.addEventListener("afterprint", limpiar);
       window.print();
+    }
+
+    function imprimirCarta(fila) {
+      llenarCarta(fila);
+      var contenido = document.getElementById("cartaImprimir").innerHTML;
+      var ventana = window.open("", "_blank");
+      if (!ventana) {
+        imprimirCartaEnEstaPagina();
+        return;
+      }
+      ventana.document.open();
+      ventana.document.write(htmlCarta(contenido));
+      ventana.document.close();
+      ventana.focus();
+      function cerrar() {
+        ventana.removeEventListener("afterprint", cerrar);
+        ventana.close();
+      }
+      ventana.addEventListener("afterprint", cerrar);
+      ventana.setTimeout(function () { ventana.print(); }, 200);
     }
 
     function llenarEtiqueta(datos) {
